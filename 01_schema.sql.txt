@@ -1,0 +1,177 @@
+-- =========================================================
+-- CASE 08: LIBRARY MANAGEMENT SYSTEM (PostgreSQL)
+-- 01_schema.sql - Database & Tables Creation (DDL)
+-- =========================================================
+
+-- Егер бөлек база құрғыңыз келсе (psql / pgAdmin-де орындаңыз):
+-- CREATE DATABASE library_case08;
+-- \c library_case08
+
+DROP SCHEMA IF EXISTS public CASCADE;
+CREATE SCHEMA public;
+
+-- 1. Филиалдар (кітапхана бөлімшелері)
+CREATE TABLE branches (
+    branch_id SERIAL PRIMARY KEY,
+    branch_name VARCHAR(120) NOT NULL UNIQUE,
+    city VARCHAR(80) NOT NULL DEFAULT 'Алматы',
+    address VARCHAR(255) NOT NULL,
+    phone VARCHAR(30),
+    email VARCHAR(120),
+    opening_hours VARCHAR(100) DEFAULT '09:00 - 20:00',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 2. Қызметкерлер
+CREATE TABLE employees (
+    employee_id SERIAL PRIMARY KEY,
+    branch_id INT NOT NULL REFERENCES branches(branch_id) ON DELETE RESTRICT,
+    full_name VARCHAR(150) NOT NULL,
+    position VARCHAR(80) NOT NULL,
+    email VARCHAR(120) NOT NULL UNIQUE,
+    phone VARCHAR(30),
+    hire_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    salary NUMERIC(12, 2) NOT NULL CHECK (salary > 0),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- 3. Кітап категориялары
+CREATE TABLE categories (
+    category_id SERIAL PRIMARY KEY,
+    category_name VARCHAR(100) NOT NULL UNIQUE,
+    description TEXT,
+    parent_category_id INT REFERENCES categories(category_id) ON DELETE SET NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 4. Баспалар
+CREATE TABLE publishers (
+    publisher_id SERIAL PRIMARY KEY,
+    publisher_name VARCHAR(150) NOT NULL UNIQUE,
+    country VARCHAR(80) NOT NULL DEFAULT 'Қазақстан',
+    website VARCHAR(200),
+    contact_email VARCHAR(120)
+);
+
+-- 5. Авторлар
+CREATE TABLE authors (
+    author_id SERIAL PRIMARY KEY,
+    full_name VARCHAR(150) NOT NULL,
+    country VARCHAR(80),
+    birth_year INT CHECK (birth_year BETWEEN 1000 AND 2026),
+    biography TEXT
+);
+
+-- 6. Кітаптар (каталогтағы негізгі кітап)
+CREATE TABLE books (
+    book_id SERIAL PRIMARY KEY,
+    title VARCHAR(250) NOT NULL,
+    isbn VARCHAR(20) NOT NULL UNIQUE,
+    category_id INT NOT NULL REFERENCES categories(category_id) ON DELETE RESTRICT,
+    publisher_id INT NOT NULL REFERENCES publishers(publisher_id) ON DELETE RESTRICT,
+    publication_year INT CHECK (publication_year BETWEEN 1450 AND 2026),
+    language VARCHAR(40) NOT NULL DEFAULT 'Қазақша',
+    pages INT CHECK (pages > 0),
+    description TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 7. Кітап пен автор байланысы (Many-to-Many)
+CREATE TABLE book_authors (
+    book_id INT NOT NULL REFERENCES books(book_id) ON DELETE CASCADE,
+    author_id INT NOT NULL REFERENCES authors(author_id) ON DELETE CASCADE,
+    author_role VARCHAR(50) NOT NULL DEFAULT 'Негізгі автор',
+    PRIMARY KEY (book_id, author_id)
+);
+
+-- 8. Кітап даналары (физикалық даналар мен түгендеу)
+CREATE TABLE book_copies (
+    copy_id SERIAL PRIMARY KEY,
+    book_id INT NOT NULL REFERENCES books(book_id) ON DELETE CASCADE,
+    branch_id INT NOT NULL REFERENCES branches(branch_id) ON DELETE RESTRICT,
+    inventory_code VARCHAR(50) NOT NULL UNIQUE,
+    shelf_location VARCHAR(50),
+    condition_status VARCHAR(30) NOT NULL DEFAULT 'Жақсы'
+        CHECK (condition_status IN ('Жаңа', 'Жақсы', 'Тозған', 'Жөндеуде', 'Жоғалған')),
+    availability_status VARCHAR(30) NOT NULL DEFAULT 'Қолжетімді'
+        CHECK (availability_status IN ('Қолжетімді', 'Берілген', 'Брондалған', 'Есептен шығарылған')),
+    acquired_date DATE NOT NULL DEFAULT CURRENT_DATE
+);
+
+-- 9. Оқырмандар (оқырман билеті)
+CREATE TABLE readers (
+    reader_id SERIAL PRIMARY KEY,
+    ticket_number VARCHAR(30) NOT NULL UNIQUE,
+    full_name VARCHAR(150) NOT NULL,
+    email VARCHAR(120) NOT NULL UNIQUE,
+    phone VARCHAR(30),
+    birth_date DATE NOT NULL,
+    registered_branch_id INT NOT NULL REFERENCES branches(branch_id) ON DELETE RESTRICT,
+    registered_at DATE NOT NULL DEFAULT CURRENT_DATE,
+    membership_status VARCHAR(20) NOT NULL DEFAULT 'Белсенді'
+        CHECK (membership_status IN ('Белсенді', 'Бұғатталған', 'Мерзімі өткен'))
+);
+
+-- 10. Кітап беру (абонемент / шығару)
+CREATE TABLE borrowings (
+    borrowing_id SERIAL PRIMARY KEY,
+    copy_id INT NOT NULL REFERENCES book_copies(copy_id) ON DELETE RESTRICT,
+    reader_id INT NOT NULL REFERENCES readers(reader_id) ON DELETE RESTRICT,
+    issued_by_employee_id INT NOT NULL REFERENCES employees(employee_id) ON DELETE RESTRICT,
+    borrowed_at DATE NOT NULL DEFAULT CURRENT_DATE,
+    due_date DATE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Белсенді'
+        CHECK (status IN ('Белсенді', 'Қайтарылған', 'Кешіктірілген')),
+    notes TEXT,
+    CONSTRAINT chk_due_after_borrow CHECK (due_date >= borrowed_at)
+);
+
+-- 11. Қайтарулар
+CREATE TABLE returns (
+    return_id SERIAL PRIMARY KEY,
+    borrowing_id INT NOT NULL UNIQUE REFERENCES borrowings(borrowing_id) ON DELETE RESTRICT,
+    received_by_employee_id INT NOT NULL REFERENCES employees(employee_id) ON DELETE RESTRICT,
+    returned_at DATE NOT NULL DEFAULT CURRENT_DATE,
+    condition_on_return VARCHAR(30) NOT NULL DEFAULT 'Жақсы'
+        CHECK (condition_on_return IN ('Жаңа', 'Жақсы', 'Тозған', 'Зақымдалған', 'Жоғалған')),
+    comments TEXT
+);
+
+-- 12. Кітап брондаулары
+CREATE TABLE reservations (
+    reservation_id SERIAL PRIMARY KEY,
+    book_id INT NOT NULL REFERENCES books(book_id) ON DELETE CASCADE,
+    reader_id INT NOT NULL REFERENCES readers(reader_id) ON DELETE CASCADE,
+    branch_id INT NOT NULL REFERENCES branches(branch_id) ON DELETE RESTRICT,
+    reserved_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'Күтуде'
+        CHECK (status IN ('Күтуде', 'Орындалды', 'Мерзімі өтті', 'Бас тартылды')),
+    CONSTRAINT chk_res_dates CHECK (expires_at >= reserved_at)
+);
+
+-- 13. Айыппұлдар
+CREATE TABLE fines (
+    fine_id SERIAL PRIMARY KEY,
+    borrowing_id INT NOT NULL REFERENCES borrowings(borrowing_id) ON DELETE RESTRICT,
+    reader_id INT NOT NULL REFERENCES readers(reader_id) ON DELETE RESTRICT,
+    reason VARCHAR(50) NOT NULL CHECK (reason IN ('Кешіктіру', 'Зақымдау', 'Жоғалту')),
+    amount NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
+    issued_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    fine_status VARCHAR(20) NOT NULL DEFAULT 'Төленбеген'
+        CHECK (fine_status IN ('Төленбеген', 'Ішінара төленген', 'Төленген', 'Кешірілген'))
+);
+
+-- 14. Төлемдер
+CREATE TABLE payments (
+    payment_id SERIAL PRIMARY KEY,
+    fine_id INT REFERENCES fines(fine_id) ON DELETE SET NULL,
+    reader_id INT NOT NULL REFERENCES readers(reader_id) ON DELETE RESTRICT,
+    employee_id INT REFERENCES employees(employee_id) ON DELETE SET NULL,
+    amount NUMERIC(10, 2) NOT NULL CHECK (amount > 0),
+    payment_method VARCHAR(30) NOT NULL DEFAULT 'Kaspi / Карта'
+        CHECK (payment_method IN ('Қолма-қол', 'Банк картасы', 'Kaspi / Карта', 'Онлайн')),
+    paid_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    receipt_number VARCHAR(50) NOT NULL UNIQUE
+);

@@ -1,0 +1,228 @@
+-- =========================================================
+-- CASE 08: LIBRARY MANAGEMENT SYSTEM (PostgreSQL)
+-- 02_seed_data.sql - Realistic Test Data (DML)
+-- =========================================================
+
+-- 1. Филиалдар (10 филиал)
+INSERT INTO branches (branch_name, city, address, phone, email, opening_hours, is_active)
+SELECT
+    'Орталық кітапхана №' || i,
+    CASE (i % 4)
+        WHEN 0 THEN 'Алматы'
+        WHEN 1 THEN 'Астана'
+        WHEN 2 THEN 'Шымкент'
+        ELSE 'Қарағанды'
+    END,
+    'Абай даңғылы, ' || (10 * i) || '-үй',
+    '+7 (700) 100-00-' || LPAD(i::text, 2, '0'),
+    'branch' || i || '@library.kz',
+    '09:00 - 20:00',
+    TRUE
+FROM generate_series(1, 10) AS i;
+
+-- 2. Қызметкерлер (20 қызметкер)
+INSERT INTO employees (branch_id, full_name, position, email, phone, hire_date, salary, is_active)
+SELECT
+    ((i - 1) % 10) + 1,
+    'Қызметкер ' || i || ' ' ||
+    CASE (i % 5)
+        WHEN 0 THEN 'Серікұлы'
+        WHEN 1 THEN 'Маратқызы'
+        WHEN 2 THEN 'Нұрланұлы'
+        WHEN 3 THEN 'Айдосқызы'
+        ELSE 'Талғатұлы'
+    END,
+    CASE (i % 4)
+        WHEN 0 THEN 'Кітапханашы'
+        WHEN 1 THEN 'Аға кітапханашы'
+        WHEN 2 THEN 'Каталог маманы'
+        ELSE 'Филиал меңгерушісі'
+    END,
+    'emp' || i || '@library.kz',
+    '+7 (701) 200-00-' || LPAD(i::text, 2, '0'),
+    DATE '2021-01-10' + ((i * 45) % 1400),
+    180000 + (i * 12000),
+    TRUE
+FROM generate_series(1, 20) AS i;
+
+-- 3. Категориялар (12 категория)
+INSERT INTO categories (category_name, description, parent_category_id)
+VALUES
+    ('Көркем әдебиет', 'Романдар, повестер, поэзия', NULL),
+    ('Ғылым және технология', 'Бағдарламалау, инженерия, деректер', NULL),
+    ('Тарих және өмірбаян', 'Тарихи еңбектер мен естеліктер', NULL),
+    ('Психология және философия', 'Тұлға дамуы және ойлау', NULL),
+    ('Балалар әдебиеті', 'Ертегілер мен оқу кітаптары', NULL),
+    ('Экономика және бизнес', 'Менеджмент, қаржы, маркетинг', NULL),
+    ('Қазақ әдебиеті', 'Қазақ классикасы мен заманауи проза', 1),
+    ('Әлем әдебиеті', 'Шетел классикасы', 1),
+    ('Деректер қоры және SQL', 'Реляциялық және аналитикалық жүйелер', 2),
+    ('Бағдарламалау тілдері', 'Python, Kotlin, Java, C++', 2),
+    ('Қазақстан тарихы', 'Ұлттық тарих және зерттеулер', 3),
+    ('Қаржылық сауаттылық', 'Жеке қаржы және инвестиция', 6);
+
+-- 4. Баспалар (12 баспа)
+INSERT INTO publishers (publisher_name, country, website, contact_email)
+SELECT
+    'Баспа Үйі №' || i,
+    CASE WHEN i <= 8 THEN 'Қазақстан' ELSE 'Халықаралық' END,
+    'https://publisher' || i || '.kz',
+    'info@publisher' || i || '.kz'
+FROM generate_series(1, 12) AS i;
+
+-- 5. Авторлар (25 автор)
+INSERT INTO authors (full_name, country, birth_year, biography)
+SELECT
+    'Автор ' || i || ' ' ||
+    CASE (i % 4)
+        WHEN 0 THEN 'Қасымұлы'
+        WHEN 1 THEN 'Сәтбайқызы'
+        WHEN 2 THEN 'Оспанұлы'
+        ELSE 'Әлімқызы'
+    END,
+    CASE WHEN i <= 15 THEN 'Қазақстан' ELSE 'Шетел' END,
+    1945 + ((i * 7) % 55),
+    '№' || i || ' автордың ғылыми және әдеби еңбектері.'
+FROM generate_series(1, 25) AS i;
+
+-- 6. Кітаптар (40 кітап)
+INSERT INTO books (title, isbn, category_id, publisher_id, publication_year, language, pages, description)
+SELECT
+    'Кітап тақырыбы №' || i,
+    '978-601-0' || LPAD(i::text, 2, '0') || '-' || (100 + i) || '-' || (i % 10),
+    ((i - 1) % 12) + 1,
+    ((i - 1) % 12) + 1,
+    1995 + (i % 31),
+    CASE (i % 3)
+        WHEN 0 THEN 'Қазақша'
+        WHEN 1 THEN 'Орысша'
+        ELSE 'Ағылшынша'
+    END,
+    120 + ((i * 37) % 580),
+    '№' || i || ' кітаптың қысқаша аннотациясы.'
+FROM generate_series(1, 40) AS i;
+
+-- 7. Кітап - Автор байланысы (60 жазба, M:M)
+INSERT INTO book_authors (book_id, author_id, author_role)
+SELECT DISTINCT
+    ((i - 1) % 40) + 1,
+    (((i * 3) - 1) % 25) + 1,
+    CASE WHEN i % 5 = 0 THEN 'Тең автор' ELSE 'Негізгі автор' END
+FROM generate_series(1, 75) AS i
+LIMIT 60;
+
+-- 8. Оқырмандар (150 оқырман)
+INSERT INTO readers (ticket_number, full_name, email, phone, birth_date, registered_branch_id, registered_at, membership_status)
+SELECT
+    'TKT-' || LPAD(i::text, 5, '0'),
+    'Оқырман №' || i,
+    'reader' || i || '@mail.kz',
+    '+7 (707) 500-' || LPAD(i::text, 4, '0'),
+    DATE '1980-01-01' + ((i * 95) % 9000),
+    ((i - 1) % 10) + 1,
+    DATE '2023-01-01' + ((i * 7) % 1000),
+    CASE
+        WHEN i % 25 = 0 THEN 'Бұғатталған'
+        WHEN i % 17 = 0 THEN 'Мерзімі өткен'
+        ELSE 'Белсенді'
+    END
+FROM generate_series(1, 150) AS i;
+
+-- 9. Кітап даналары (160 дана)
+INSERT INTO book_copies (book_id, branch_id, inventory_code, shelf_location, condition_status, availability_status, acquired_date)
+SELECT
+    ((i - 1) % 40) + 1,
+    ((i - 1) % 10) + 1,
+    'INV-' || LPAD(i::text, 5, '0'),
+    'Сөре-' || (((i - 1) % 15) + 1) || '-' || (((i - 1) % 5) + 1),
+    CASE (i % 10)
+        WHEN 0 THEN 'Тозған'
+        WHEN 9 THEN 'Жаңа'
+        ELSE 'Жақсы'
+    END,
+    CASE (i % 4)
+        WHEN 0 THEN 'Берілген'
+        WHEN 1 THEN 'Брондалған'
+        ELSE 'Қолжетімді'
+    END,
+    DATE '2022-02-01' + ((i * 6) % 1200)
+FROM generate_series(1, 160) AS i;
+
+-- 10. Кітап берулер (450 жазба — негізгі транзакция)
+INSERT INTO borrowings (copy_id, reader_id, issued_by_employee_id, borrowed_at, due_date, status, notes)
+SELECT
+    ((i - 1) % 160) + 1,
+    ((i - 1) % 150) + 1,
+    ((i - 1) % 20) + 1,
+    DATE '2025-01-01' + ((i * 2) % 330),
+    DATE '2025-01-01' + ((i * 2) % 330) + 14,
+    CASE (i % 5)
+        WHEN 0 THEN 'Кешіктірілген'
+        WHEN 1 THEN 'Белсенді'
+        ELSE 'Қайтарылған'
+    END,
+    'Беру жазбасы №' || i
+FROM generate_series(1, 450) AS i;
+
+-- 11. Қайтарулар (270 жазба — 'Қайтарылған' статусындағы берулер үшін)
+INSERT INTO returns (borrowing_id, received_by_employee_id, returned_at, condition_on_return, comments)
+SELECT
+    b.borrowing_id,
+    ((b.borrowing_id - 1) % 20) + 1,
+    b.borrowed_at + 10,
+    CASE WHEN b.borrowing_id % 12 = 0 THEN 'Тозған' ELSE 'Жақсы' END,
+    'Уақытылы қайтарылды'
+FROM borrowings b
+WHERE b.status = 'Қайтарылған'
+LIMIT 270;
+
+-- 12. Брондаулар (90 жазба)
+INSERT INTO reservations (book_id, reader_id, branch_id, reserved_at, expires_at, status)
+SELECT
+    ((i - 1) % 40) + 1,
+    ((i - 1) % 150) + 1,
+    ((i - 1) % 10) + 1,
+    TIMESTAMP '2026-01-01 10:00:00' + (i || ' hours')::interval,
+    TIMESTAMP '2026-01-01 10:00:00' + ((i + 72) || ' hours')::interval,
+    CASE (i % 4)
+        WHEN 0 THEN 'Мерзімі өтті'
+        WHEN 1 THEN 'Орындалды'
+        WHEN 2 THEN 'Бас тартылды'
+        ELSE 'Күтуде'
+    END
+FROM generate_series(1, 90) AS i;
+
+-- 13. Айыппұлдар (120 жазба)
+INSERT INTO fines (borrowing_id, reader_id, reason, amount, issued_date, fine_status)
+SELECT
+    b.borrowing_id,
+    b.reader_id,
+    CASE (b.borrowing_id % 3)
+        WHEN 0 THEN 'Кешіктіру'
+        WHEN 1 THEN 'Зақымдау'
+        ELSE 'Жоғалту'
+    END,
+    (500 + ((b.borrowing_id * 150) % 4500))::numeric(10, 2),
+    b.due_date + 3,
+    CASE WHEN b.borrowing_id % 2 = 0 THEN 'Төленген' ELSE 'Төленбеген' END
+FROM borrowings b
+WHERE b.status = 'Кешіктірілген'
+LIMIT 120;
+
+-- 14. Төлемдер (220 жазба)
+INSERT INTO payments (fine_id, reader_id, employee_id, amount, payment_method, paid_at, receipt_number)
+SELECT
+    CASE WHEN i <= 60 THEN f.fine_id ELSE NULL END,
+    ((i - 1) % 150) + 1,
+    ((i - 1) % 20) + 1,
+    (500 + ((i * 200) % 4000))::numeric(10, 2),
+    CASE (i % 4)
+        WHEN 0 THEN 'Қолма-қол'
+        WHEN 1 THEN 'Банк картасы'
+        WHEN 2 THEN 'Онлайн'
+        ELSE 'Kaspi / Карта'
+    END,
+    TIMESTAMP '2026-02-01 12:00:00' + (i || ' hours')::interval,
+    'RCP-' || LPAD(i::text, 6, '0')
+FROM generate_series(1, 220) AS i
+LEFT JOIN fines f ON f.fine_id = ((i - 1) % 120) + 1;
